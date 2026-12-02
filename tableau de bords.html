@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tableau de Bord des Ventes — Analyse Interactive</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .card { transition: box-shadow 0.2s ease; }
+    .card:hover { box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08); }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { background-color: #f1f5f9; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- En-tête -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Tableau de Bord des Ventes</h1>
+        <p class="text-sm text-slate-500">Données du 15 août 2025 au 7 octobre 2025 • <span id="headerCount">116</span> lignes chargées</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="setMonthPreset('all')" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-900 text-white" data-preset="all">Toute la période</button>
+        <button onclick="setMonthPreset('2025-08')" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100" data-preset="2025-08">Août 2025</button>
+        <button onclick="setMonthPreset('2025-09')" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100" data-preset="2025-09">Septembre 2025</button>
+        <button onclick="setMonthPreset('2025-10')" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100" data-preset="2025-10">Octobre 2025</button>
+        <button onclick="exportFilteredCSV()" class="ml-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">Exporter CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Barre de filtres -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Date de début</label>
+          <input type="date" id="startDate" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Date de fin</label>
+          <input type="date" id="endDate" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Produit</label>
+          <select id="productFilter" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="ALL">Tous les produits (12)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Méthode de paiement</label>
+          <select id="paymentFilter" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="ALL">Toutes les méthodes (4)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Recherche rapide</label>
+          <input type="text" id="searchInput" placeholder="Ex: TT-1025, Denim..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <button onclick="resetFilters()" class="w-full rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2 px-3 text-sm transition">
+            Réinitialiser
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cartes KPI -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Chiffre d'affaires</p>
+        <p id="kpiRevenue" class="text-3xl font-bold text-slate-900 mt-2">$0.00</p>
+        <p id="kpiRevenueSub" class="text-xs text-slate-500 mt-1">100% du total sélectionné</p>
+      </div>
+      <div class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Articles vendus</p>
+        <p id="kpiItems" class="text-3xl font-bold text-indigo-600 mt-2">0</p>
+        <p id="kpiAvgItem" class="text-xs text-slate-500 mt-1">Prix moyen : $0.00</p>
+      </div>
+      <div class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Commandes uniques</p>
+        <p id="kpiOrders" class="text-3xl font-bold text-emerald-600 mt-2">0</p>
+        <p id="kpiAvgOrder" class="text-xs text-slate-500 mt-1">Panier moyen : $0.00</p>
+      </div>
+      <div class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Produit phare</p>
+        <p id="kpiTopProduct" class="text-lg font-bold text-slate-900 mt-2 truncate">—</p>
+        <p id="kpiTopProductSub" class="text-xs text-slate-500 mt-1">—</p>
+      </div>
+    </section>
+
+    <!-- Graphique 1 : Évolution temporelle -->
+    <section class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Évolution des ventes dans le temps</h2>
+          <p class="text-xs text-slate-500">Visualisez la tendance par jour, semaine ou mois</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <select id="timeGranularity" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-medium">
+            <option value="day">Par Jour</option>
+            <option value="week">Par Semaine</option>
+            <option value="month">Par Mois</option>
+          </select>
+          <select id="timeMetric" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-medium">
+            <option value="revenue">Revenu ($)</option>
+            <option value="count">Volume (articles)</option>
+          </select>
+          <select id="timeChartType" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-medium">
+            <option value="line">Courbe</option>
+            <option value="bar">Histogramme</option>
+          </select>
+        </div>
+      </div>
+      <div class="h-72">
+        <canvas id="timeChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Graphiques 2 & 3 : Produits et Paiements -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Performance par produit</h2>
+            <p class="text-xs text-slate-500">Comparaison des 12 références</p>
+          </div>
+          <select id="productMetric" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-medium">
+            <option value="revenue">Trier par Revenu ($)</option>
+            <option value="count">Trier par Quantité vendue</option>
+          </select>
+        </div>
+        <div class="h-80">
+          <canvas id="productChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Méthodes de paiement</h2>
+            <p class="text-xs text-slate-500">Répartition des encaissements</p>
+          </div>
+          <div class="flex gap-1.5">
+            <select id="paymentMetric" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white font-medium">
+              <option value="revenue">Montant ($)</option>
+              <option value="count">Transactions</option>
+            </select>
+            <select id="paymentChartType" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white font-medium">
+              <option value="doughnut">Anneau</option>
+              <option value="bar">Barres</option>
+            </select>
+          </div>
+        </div>
+        <div class="h-64 flex items-center justify-center">
+          <canvas id="paymentChart"></canvas>
+        </div>
+        <div id="paymentSummary" class="mt-3 space-y-1 text-xs text-slate-600"></div>
+      </div>
+    </section>
+
+    <!-- Graphique 4 : Analyse par jour de la semaine -->
+    <section class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Activité par jour de la semaine</h2>
+          <p class="text-xs text-slate-500">Identifiez les journées les plus rentables</p>
+        </div>
+        <select id="weekdayMetric" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-medium">
+          <option value="revenue">Chiffre d'affaires ($)</option>
+          <option value="count">Nombre d'articles</option>
+        </select>
+      </div>
+      <div class="h-64">
+        <canvas id="weekdayChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Tableau détaillé -->
+    <section class="card bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Détail des transactions</h2>
+          <p id="tableSubtitle" class="text-xs text-slate-500">Cliquez sur les en-têtes pour trier</p>
+        </div>
+        <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
+          <button id="viewItemsBtn" onclick="setTableView('items')" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm">Par article</button>
+          <button id="viewOrdersBtn" onclick="setTableView('orders')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900">Par commande</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-[460px] border border-slate-200 rounded-xl">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+          <thead class="bg-slate-50 sticky top-0 z-10" id="tableHead"></thead>
+          <tbody class="divide-y divide-slate-100 bg-white" id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // Données CSV exactes fournies
+    const RAW_CSV = `Order Number,Product,Price,Date,Payment Method
+TT-1001,Slim-Fit Denim Jeans,$88.00,2025-08-15,Credit Card
+TT-1001,Technical Performance Joggers,$75.00,2025-08-15,Credit Card
+TT-1002,Classic Fit Chinos,$78.00,2025-08-15,eWallet
+TT-1003,Flannel-Lined Canvas Work Pants,$98.00,2025-08-16,Cash
+TT-1004,Double-Pleated Khaki Trousers,$82.00,2025-08-16,Credit Card
+TT-1005,Relaxed Fit Corduroy Trousers,$85.00,2025-08-17,Debit Card
+TT-1005,Multi-Pocket Cargo Shorts,$58.00,2025-08-17,eWallet
+TT-1006,Premium Tailored Trousers,$175.00,2025-08-18,Credit Card
+TT-1007,Classic Denim Overalls,$115.00,2025-08-18,eWallet
+TT-1008,Drawstring Linen Trousers,$92.00,2025-08-19,Debit Card
+TT-1009,Slim-Fit Denim Jeans,$88.00,2025-08-19,Credit Card
+TT-1009,Classic Fit Chinos,$78.00,2025-08-19,Cash
+TT-1010,Tailored Wool Dress Trousers,$145.00,2025-08-20,Cash
+TT-1011,Technical Performance Joggers,$75.00,2025-08-20,eWallet
+TT-1012,Multi-Pocket Cargo Shorts,$58.00,2025-08-21,Cash
+TT-1013,Striped Seersucker Trousers,$95.00,2025-08-21,Debit Card
+TT-1014,Slim-Fit Denim Jeans,$88.00,2025-08-22,Debit Card
+TT-1015,Flannel-Lined Canvas Work Pants,$98.00,2025-08-22,eWallet
+TT-1015,Classic Fit Chinos,$78.00,2025-08-22,Debit Card
+TT-1016,Drawstring Linen Trousers,$92.00,2025-08-23,Credit Card
+TT-1017,Premium Tailored Trousers,$175.00,2025-08-24,Credit Card
+TT-1018,Double-Pleated Khaki Trousers,$82.00,2025-08-24,Cash
+TT-1018,Relaxed Fit Corduroy Trousers,$85.00,2025-08-24,Cash
+TT-1019,Technical Performance Joggers,$75.00,2025-08-25,Debit Card
+TT-1020,Classic Denim Overalls,$115.00,2025-08-25,Credit Card
+TT-1021,Multi-Pocket Cargo Shorts,$58.00,2025-08-26,Credit Card
+TT-1022,Classic Fit Chinos,$78.00,2025-08-26,Debit Card
+TT-1023,Slim-Fit Denim Jeans,$88.00,2025-08-27,Debit Card
+TT-1024,Tailored Wool Dress Trousers,$145.00,2025-08-27,eWallet
+TT-1025,Flannel-Lined Canvas Work Pants,$98.00,2025-08-28,eWallet
+TT-1025,Multi-Pocket Cargo Shorts,$58.00,2025-08-28,Debit Card
+TT-1026,Drawstring Linen Trousers,$92.00,2025-08-29,Debit Card
+TT-1027,Striped Seersucker Trousers,$95.00,2025-08-29,Credit Card
+TT-1028,Relaxed Fit Corduroy Trousers,$85.00,2025-08-30,eWallet
+TT-1029,Premium Tailored Trousers,$175.00,2025-08-30,Debit Card
+TT-1029,Classic Fit Chinos,$78.00,2025-08-30,Debit Card
+TT-1030,Technical Performance Joggers,$75.00,2025-08-31,Credit Card
+TT-1031,Slim-Fit Denim Jeans,$88.00,2025-09-01,eWallet
+TT-1032,Double-Pleated Khaki Trousers,$82.00,2025-09-01,Credit Card
+TT-1033,Classic Denim Overalls,$115.00,2025-09-02,eWallet
+TT-1034,Flannel-Lined Canvas Work Pants,$98.00,2025-09-02,Cash
+TT-1034,Classic Fit Chinos,$78.00,2025-09-02,Cash
+TT-1035,Multi-Pocket Cargo Shorts,$58.00,2025-09-03,Debit Card
+TT-1036,Drawstring Linen Trousers,$92.00,2025-09-03,Credit Card
+TT-1037,Tailored Wool Dress Trousers,$145.00,2025-09-04,Debit Card
+TT-1038,Striped Seersucker Trousers,$95.00,2025-09-04,eWallet
+TT-1039,Technical Performance Joggers,$75.00,2025-09-05,Cash
+TT-1040,Slim-Fit Denim Jeans,$88.00,2025-09-05,Debit Card
+TT-1040,Relaxed Fit Corduroy Trousers,$85.00,2025-09-05,eWallet
+TT-1041,Classic Fit Chinos,$78.00,2025-09-06,Cash
+TT-1042,Premium Tailored Trousers,$175.00,2025-09-06,Credit Card
+TT-1043,Flannel-Lined Canvas Work Pants,$98.00,2025-09-07,Credit Card
+TT-1044,Double-Pleated Khaki Trousers,$82.00,2025-09-08,Cash
+TT-1045,Multi-Pocket Cargo Shorts,$58.00,2025-09-08,eWallet
+TT-1046,Classic Denim Overalls,$115.00,2025-09-09,Cash
+TT-1047,Tailored Wool Dress Trousers,$145.00,2025-09-09,eWallet
+TT-1047,Classic Fit Chinos,$78.00,2025-09-09,Cash
+TT-1048,Drawstring Linen Trousers,$92.00,2025-09-10,Credit Card
+TT-1049,Slim-Fit Denim Jeans,$88.00,2025-09-10,Cash
+TT-1050,Technical Performance Joggers,$75.00,2025-09-11,Debit Card
+TT-1051,Striped Seersucker Trousers,$95.00,2025-09-12,Debit Card
+TT-1052,Relaxed Fit Corduroy Trousers,$85.00,2025-09-12,eWallet
+TT-1053,Premium Tailored Trousers,$175.00,2025-09-13,eWallet
+TT-1054,Flannel-Lined Canvas Work Pants,$98.00,2025-09-13,Cash
+TT-1054,Multi-Pocket Cargo Shorts,$58.00,2025-09-13,Credit Card
+TT-1055,Double-Pleated Khaki Trousers,$82.00,2025-09-14,eWallet
+TT-1056,Classic Fit Chinos,$78.00,2025-09-14,Debit Card
+TT-1057,Slim-Fit Denim Jeans,$88.00,2025-09-15,eWallet
+TT-1058,Classic Denim Overalls,$115.00,2025-09-16,Debit Card
+TT-1059,Drawstring Linen Trousers,$92.00,2025-09-16,Debit Card
+TT-1059,Technical Performance Joggers,$75.00,2025-09-16,Debit Card
+TT-1060,Tailored Wool Dress Trousers,$145.00,2025-09-17,Cash
+TT-1061,Striped Seersucker Trousers,$95.00,2025-09-17,Credit Card
+TT-1062,Relaxed Fit Corduroy Trousers,$85.00,2025-09-18,eWallet
+TT-1063,Premium Tailored Trousers,$175.00,2025-09-18,Credit Card
+TT-1064,Slim-Fit Denim Jeans,$88.00,2025-09-19,Credit Card
+TT-1065,Flannel-Lined Canvas Work Pants,$98.00,2025-09-19,eWallet
+TT-1065,Classic Fit Chinos,$78.00,2025-09-19,eWallet
+TT-1066,Double-Pleated Khaki Trousers,$82.00,2025-09-20,eWallet
+TT-1067,Multi-Pocket Cargo Shorts,$58.00,2025-09-21,eWallet
+TT-1068,Technical Performance Joggers,$75.00,2025-09-21,Credit Card
+TT-1069,Classic Denim Overalls,$115.00,2025-09-22,eWallet
+TT-1070,Drawstring Linen Trousers,$92.00,2025-09-22,Cash
+TT-1071,Tailored Wool Dress Trousers,$145.00,2025-09-23,Credit Card
+TT-1072,Slim-Fit Denim Jeans,$88.00,2025-09-23,eWallet
+TT-1072,Striped Seersucker Trousers,$95.00,2025-09-23,eWallet
+TT-1073,Relaxed Fit Corduroy Trousers,$85.00,2025-09-24,Credit Card
+TT-1074,Classic Fit Chinos,$78.00,2025-09-24,Debit Card
+TT-1075,Premium Tailored Trousers,$175.00,2025-09-25,Cash
+TT-1076,Flannel-Lined Canvas Work Pants,$98.00,2025-09-26,Cash
+TT-1077,Double-Pleated Khaki Trousers,$82.00,2025-09-26,Cash
+TT-1078,Multi-Pocket Cargo Shorts,$58.00,2025-09-27,Cash
+TT-1079,Technical Performance Joggers,$75.00,2025-09-27,Debit Card
+TT-1079,Drawstring Linen Trousers,$92.00,2025-09-27,Cash
+TT-1080,Classic Denim Overalls,$115.00,2025-09-28,Debit Card
+TT-1081,Tailored Wool Dress Trousers,$145.00,2025-09-28,Cash
+TT-1082,Slim-Fit Denim Jeans,$88.00,2025-09-29,Cash
+TT-1083,Striped Seersucker Trousers,$95.00,2025-09-29,eWallet
+TT-1084,Relaxed Fit Corduroy Trousers,$85.00,2025-09-30,eWallet
+TT-1084,Classic Fit Chinos,$78.00,2025-09-30,Debit Card
+TT-1085,Premium Tailored Trousers,$175.00,2025-10-01,Credit Card
+TT-1086,Double-Pleated Khaki Trousers,$82.00,2025-10-01,Credit Card
+TT-1087,Flannel-Lined Canvas Work Pants,$98.00,2025-10-02,eWallet
+TT-1088,Technical Performance Joggers,$75.00,2025-10-02,Cash
+TT-1089,Multi-Pocket Cargo Shorts,$58.00,2025-10-03,Credit Card
+TT-1090,Drawstring Linen Trousers,$92.00,2025-10-03,Credit Card
+TT-1091,Classic Denim Overalls,$115.00,2025-10-04,Cash
+TT-1092,Tailored Wool Dress Trousers,$145.00,2025-10-04,Cash
+TT-1092,Classic Fit Chinos,$78.00,2025-10-04,Debit Card
+TT-1093,Slim-Fit Denim Jeans,$88.00,2025-10-05,Debit Card
+TT-1094,Striped Seersucker Trousers,$95.00,2025-10-05,Cash
+TT-1095,Relaxed Fit Corduroy Trousers,$85.00,2025-10-06,eWallet
+TT-1096,Premium Tailored Trousers,$175.00,2025-10-06,Cash
+TT-1097,Flannel-Lined Canvas Work Pants,$98.00,2025-10-07,Credit Card
+TT-1097,Slim-Fit Denim Jeans,$88.00,2025-10-07,Debit Card
+TT-1098,Double-Pleated Khaki Trousers,$82.00,2025-10-07,eWallet`;
+
+    // Parsing CSV
+    const data = RAW_CSV.trim().split('\n').slice(1).map(line => {
+      const [order, product, priceStr, date, payment] = line.split(',');
+      return {
+        order: order.trim(),
+        product: product.trim(),
+        price: parseFloat(priceStr.replace('$', '').trim()),
+        date: date.trim(),
+        payment: payment.trim()
+      };
+    });
+
+    const MIN_DATE = '2025-08-15';
+    const MAX_DATE = '2025-10-07';
+
+    // État global
+    let tableView = 'items'; // 'items' | 'orders'
+    let sortCol = 'date';
+    let sortDir = 'asc';
+    let charts = {};
+
+    const fmtCurrency = (val) => '$' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Initialisation des filtres
+    function initFilters() {
+      const startEl = document.getElementById('startDate');
+      const endEl = document.getElementById('endDate');
+      startEl.value = MIN_DATE;
+      startEl.min = MIN_DATE;
+      startEl.max = MAX_DATE;
+      endEl.value = MAX_DATE;
+      endEl.min = MIN_DATE;
+      endEl.max = MAX_DATE;
+
+      const products = [...new Set(data.map(d => d.product))].sort();
+      const prodSelect = document.getElementById('productFilter');
+      products.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p;
+        opt.textContent = p;
+        prodSelect.appendChild(opt);
+      });
+
+      const payments = [...new Set(data.map(d => d.payment))].sort();
+      const paySelect = document.getElementById('paymentFilter');
+      payments.forEach(pm => {
+        const opt = document.createElement('option');
+        opt.value = pm;
+        opt.textContent = pm;
+        paySelect.appendChild(opt);
+      });
+
+      ['startDate', 'endDate', 'productFilter', 'paymentFilter', 'searchInput',
+       'timeGranularity', 'timeMetric', 'timeChartType', 'productMetric',
+       'paymentMetric', 'paymentChartType', 'weekdayMetric'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateDashboard);
+        document.getElementById(id).addEventListener('change', updateDashboard);
+      });
+    }
+
+    function setMonthPreset(preset) {
+      const startEl = document.getElementById('startDate');
+      const endEl = document.getElementById('endDate');
+      if (preset === 'all') {
+        startEl.value = MIN_DATE;
+        endEl.value = MAX_DATE;
+      } else if (preset === '2025-08') {
+        startEl.value = '2025-08-15';
+        endEl.value = '2025-08-31';
+      } else if (preset === '2025-09') {
+        startEl.value = '2025-09-01';
+        endEl.value = '2025-09-30';
+      } else if (preset === '2025-10') {
+        startEl.value = '2025-10-01';
+        endEl.value = '2025-10-07';
+      }
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const active = btn.dataset.preset === preset;
+        btn.className = active
+          ? 'preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-900 text-white'
+          : 'preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100';
+      });
+      updateDashboard();
+    }
+
+    function resetFilters() {
+      document.getElementById('productFilter').value = 'ALL';
+      document.getElementById('paymentFilter').value = 'ALL';
+      document.getElementById('searchInput').value = '';
+      setMonthPreset('all');
+    }
+
+    function getFilteredData() {
+      const start = document.getElementById('startDate').value || MIN_DATE;
+      const end = document.getElementById('endDate').value || MAX_DATE;
+      const prod = document.getElementById('productFilter').value;
+      const pay = document.getElementById('paymentFilter').value;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      return data.filter(row => {
+        if (row.date < start || row.date > end) return false;
+        if (prod !== 'ALL' && row.product !== prod) return false;
+        if (pay !== 'ALL' && row.payment !== pay) return false;
+        if (q) {
+          const hay = `${row.order} ${row.product} ${row.date} ${row.payment}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function updateDashboard() {
+      const filtered = getFilteredData();
+      document.getElementById('headerCount').textContent = filtered.length;
+      updateKPIs(filtered);
+      renderTimeChart(filtered);
+      renderProductChart(filtered);
+      renderPaymentChart(filtered);
+      renderWeekdayChart(filtered);
+      renderTable(filtered);
+    }
+
+    function updateKPIs(rows) {
+      const totalRevAll = data.reduce((s, r) => s + r.price, 0);
+      const rev = rows.reduce((s, r) => s + r.price, 0);
+      const items = rows.length;
+      const uniqueOrders = new Set(rows.map(r => r.order)).size;
+
+      document.getElementById('kpiRevenue').textContent = fmtCurrency(rev);
+      const share = totalRevAll > 0 ? ((rev / totalRevAll) * 100).toFixed(1) : '0.0';
+      document.getElementById('kpiRevenueSub').textContent = `${share}% du chiffre d'affaires global`;
+
+      document.getElementById('kpiItems').textContent = items;
+      document.getElementById('kpiAvgItem').textContent = `Prix moyen : ${fmtCurrency(items ? rev / items : 0)}`;
+
+      document.getElementById('kpiOrders').textContent = uniqueOrders;
+      document.getElementById('kpiAvgOrder').textContent = `Panier moyen : ${fmtCurrency(uniqueOrders ? rev / uniqueOrders : 0)}`;
+
+      const byProd = {};
+      rows.forEach(r => {
+        if (!byProd[r.product]) byProd[r.product] = { rev: 0, count: 0 };
+        byProd[r.product].rev += r.price;
+        byProd[r.product].count += 1;
+      });
+      const top = Object.entries(byProd).sort((a, b) => b[1].rev - a[1].rev)[0];
+      if (top) {
+        document.getElementById('kpiTopProduct').textContent = top[0];
+        document.getElementById('kpiTopProduct').title = top[0];
+        document.getElementById('kpiTopProductSub').textContent = `${fmtCurrency(top[1].rev)} (${top[1].count} ventes)`;
+      } else {
+        document.getElementById('kpiTopProduct').textContent = 'Aucune donnée';
+        document.getElementById('kpiTopProductSub').textContent = '—';
+      }
+    }
+
+    function getWeekKey(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(d.setDate(diff));
+      return monday.toISOString().slice(0, 10);
+    }
+
+    function renderTimeChart(rows) {
+      const gran = document.getElementById('timeGranularity').value;
+      const metric = document.getElementById('timeMetric').value;
+      const type = document.getElementById('timeChartType').value;
+
+      const grouped = {};
+      rows.forEach(r => {
+        let key = r.date;
+        if (gran === 'week') key = 'Sem. ' + getWeekKey(r.date);
+        if (gran === 'month') key = r.date.slice(0, 7);
+        if (!grouped[key]) grouped[key] = { revenue: 0, count: 0 };
+        grouped[key].revenue += r.price;
+        grouped[key].count += 1;
+      });
+
+      const labels = Object.keys(grouped).sort();
+      const values = labels.map(k => grouped[k][metric]);
+
+      if (charts.time) charts.time.destroy();
+      charts.time = new Chart(document.getElementById('timeChart'), {
+        type,
+        data: {
+          labels,
+          datasets: [{
+            label: metric === 'revenue' ? 'Revenu ($)' : 'Articles vendus',
+            data: values,
+            borderColor: '#4f46e5',
+            backgroundColor: type === 'line' ? 'rgba(79, 70, 229, 0.12)' : 'rgba(79, 70, 229, 0.8)',
+            borderWidth: 2,
+            fill: type === 'line',
+            tension: 0.3,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => metric === 'revenue' ? fmtCurrency(ctx.parsed.y) : `${ctx.parsed.y} article(s)`
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: v => metric === 'revenue' ? '$' + v : v
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderProductChart(rows) {
+      const metric = document.getElementById('productMetric').value;
+      const grouped = {};
+      rows.forEach(r => {
+        if (!grouped[r.product]) grouped[r.product] = { revenue: 0, count: 0 };
+        grouped[r.product].revenue += r.price;
+        grouped[r.product].count += 1;
+      });
+
+      const sorted = Object.entries(grouped).sort((a, b) => b[1][metric] - a[1][metric]);
+      const labels = sorted.map(e => e[0]);
+      const values = sorted.map(e => e[1][metric]);
+
+      if (charts.product) charts.product.destroy();
+      charts.product = new Chart(document.getElementById('productChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: metric === 'revenue' ? 'Revenu ($)' : 'Quantité',
+            data: values,
+            backgroundColor: '#0ea5e9',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const prod = labels[ctx.dataIndex];
+                  const stats = grouped[prod];
+                  return `${fmtCurrency(stats.revenue)} • ${stats.count} vendu(s)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              ticks: {
+                callback: v => metric === 'revenue' ? '$' + v : v
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderPaymentChart(rows) {
+      const metric = document.getElementById('paymentMetric').value;
+      const type = document.getElementById('paymentChartType').value;
+
+      const palette = {
+        'Credit Card': '#4f46e5',
+        'Debit Card': '#0ea5e9',
+        'eWallet': '#10b981',
+        'Cash': '#f59e0b'
+      };
+
+      const grouped = {};
+      rows.forEach(r => {
+        if (!grouped[r.payment]) grouped[r.payment] = { revenue: 0, count: 0 };
+        grouped[r.payment].revenue += r.price;
+        grouped[r.payment].count += 1;
+      });
+
+      const sorted = Object.entries(grouped).sort((a, b) => b[1][metric] - a[1][metric]);
+      const labels = sorted.map(e => e[0]);
+      const values = sorted.map(e => e[1][metric]);
+      const colors = labels.map(l => palette[l] || '#64748b');
+      const total = values.reduce((a, b) => a + b, 0);
+
+      if (charts.payment) charts.payment.destroy();
+      charts.payment = new Chart(document.getElementById('paymentChart'), {
+        type,
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors,
+            borderWidth: type === 'doughnut' ? 2 : 0,
+            borderRadius: type === 'bar' ? 6 : 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: type === 'doughnut', position: 'bottom' },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const val = ctx.raw;
+                  const pct = total ? ((val / total) * 100).toFixed(1) : 0;
+                  return metric === 'revenue'
+                    ? `${ctx.label}: ${fmtCurrency(val)} (${pct}%)`
+                    : `${ctx.label}: ${val} transactions (${pct}%)`;
+                }
+              }
+            }
+          },
+          scales: type === 'bar' ? { y: { beginAtZero: true } } : {}
+        }
+      });
+
+      const summaryEl = document.getElementById('paymentSummary');
+      summaryEl.innerHTML = sorted.map(([name, st]) => {
+        const pct = total ? ((st[metric] / total) * 100).toFixed(1) : 0;
+        return `<div class="flex justify-between border-t border-slate-100 pt-1">
+          <span class="font-medium">${name}</span>
+          <span>${fmtCurrency(st.revenue)} (${st.count}) — <strong>${pct}%</strong></span>
+        </div>`;
+      }).join('');
+    }
+
+    function renderWeekdayChart(rows) {
+      const metric = document.getElementById('weekdayMetric').value;
+      const dayNames = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+      const order = [1, 2, 3, 4, 5, 6, 0]; // Lundi -> Dimanche
+      const stats = Array.from({ length: 7 }, () => ({ revenue: 0, count: 0 }));
+
+      rows.forEach(r => {
+        const d = new Date(r.date + 'T00:00:00').getDay();
+        stats[d].revenue += r.price;
+        stats[d].count += 1;
+      });
+
+      const labels = order.map(idx => dayNames[idx]);
+      const values = order.map(idx => stats[idx][metric]);
+
+      if (charts.weekday) charts.weekday.destroy();
+      charts.weekday = new Chart(document.getElementById('weekdayChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: metric === 'revenue' ? 'Revenu ($)' : 'Articles',
+            data: values,
+            backgroundColor: '#8b5cf6',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => metric === 'revenue' ? fmtCurrency(ctx.parsed.y) : `${ctx.parsed.y} article(s)`
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { callback: v => metric === 'revenue' ? '$' + v : v }
+            }
+          }
+        }
+      });
+    }
+
+    function setTableView(view) {
+      tableView = view;
+      document.getElementById('viewItemsBtn').className = view === 'items'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900';
+      document.getElementById('viewOrdersBtn').className = view === 'orders'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm'
+        : 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900';
+      renderTable(getFilteredData());
+    }
+
+    function sortBy(col) {
+      if (sortCol === col) {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortCol = col;
+        sortDir = 'asc';
+      }
+      renderTable(getFilteredData());
+    }
+
+    function renderTable(rows) {
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      const subtitle = document.getElementById('tableSubtitle');
+
+      let displayRows = [];
+      let columns = [];
+
+      if (tableView === 'items') {
+        columns = [
+          { key: 'order', label: 'N° Commande' },
+          { key: 'date', label: 'Date' },
+          { key: 'product', label: 'Produit' },
+          { key: 'payment', label: 'Paiement' },
+          { key: 'price', label: 'Prix', align: 'right' }
+        ];
+        displayRows = [...rows];
+        subtitle.textContent = `${displayRows.length} ligne(s) affichée(s) • Cliquez sur un en-tête pour trier`;
+      } else {
+        columns = [
+          { key: 'order', label: 'N° Commande' },
+          { key: 'date', label: 'Date' },
+          { key: 'products', label: 'Articles inclus' },
+          { key: 'itemCount', label: 'Qté', align: 'center' },
+          { key: 'payments', label: 'Paiement(s)' },
+          { key: 'total', label: 'Total Commande', align: 'right' }
+        ];
+        const map = {};
+        rows.forEach(r => {
+          if (!map[r.order]) {
+            map[r.order] = { order: r.order, date: r.date, prodList: [], paySet: new Set(), itemCount: 0, total: 0 };
+          }
+          map[r.order].prodList.push(r.product);
+          map[r.order].paySet.add(r.payment);
+          map[r.order].itemCount += 1;
+          map[r.order].total += r.price;
+        });
+        displayRows = Object.values(map).map(o => ({
+          order: o.order,
+          date: o.date,
+          products: o.prodList.join(' + '),
+          itemCount: o.itemCount,
+          payments: [...o.paySet].join(' / '),
+          total: o.total
+        }));
+        subtitle.textContent = `${displayRows.length} commande(s) unique(s) affichée(s) • Cliquez sur un en-tête pour trier`;
+      }
+
+      if (!columns.some(c => c.key === sortCol)) sortCol = 'date';
+
+      displayRows.sort((a, b) => {
+        const va = a[sortCol], vb = b[sortCol];
+        const cmp = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb));
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+
+      thead.innerHTML = `<tr>${columns.map(c => {
+        const arrow = sortCol === c.key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+        const alignCls = c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left';
+        return `<th onclick="sortBy('${c.key}')" class="sortable px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 ${alignCls}">${c.label}${arrow}</th>`;
+      }).join('')}</tr>`;
+
+      if (displayRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${columns.length}" class="px-4 py-8 text-center text-slate-500">Aucun résultat pour ces filtres.</td></tr>`;
+        return;
+      }
+
+      const badgeColor = (p) => {
+        if (p.includes('Credit')) return 'bg-indigo-50 text-indigo-700';
+        if (p.includes('Debit')) return 'bg-sky-50 text-sky-700';
+        if (p.includes('eWallet')) return 'bg-emerald-50 text-emerald-700';
+        return 'bg-amber-50 text-amber-700';
+      };
+
+      tbody.innerHTML = displayRows.map(r => {
+        if (tableView === 'items') {
+          return `<tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-medium text-slate-900 whitespace-nowrap">${r.order}</td>
+            <td class="px-4 py-2.5 text-slate-600 whitespace-nowrap">${r.date}</td>
+            <td class="px-4 py-2.5 text-slate-800">${r.product}</td>
+            <td class="px-4 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${badgeColor(r.payment)}">${r.payment}</span></td>
+            <td class="px-4 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">${fmtCurrency(r.price)}</td>
+          </tr>`;
+        } else {
+          return `<tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-medium text-slate-900 whitespace-nowrap">${r.order}</td>
+            <td class="px-4 py-2.5 text-slate-600 whitespace-nowrap">${r.date}</td>
+            <td class="px-4 py-2.5 text-slate-800">${r.products}</td>
+            <td class="px-4 py-2.5 text-center font-medium text-slate-700">${r.itemCount}</td>
+            <td class="px-4 py-2.5 text-slate-700 whitespace-nowrap">${r.payments}</td>
+            <td class="px-4 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">${fmtCurrency(r.total)}</td>
+          </tr>`;
+        }
+      }).join('');
+    }
+
+    function exportFilteredCSV() {
+      const rows = getFilteredData();
+      const header = 'Order Number,Product,Price,Date,Payment Method';
+      const lines = rows.map(r => `${r.order},${r.product},$${r.price.toFixed(2)},${r.date},${r.payment}`);
+      const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ventes_filtrees.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    initFilters();
+    updateDashboard();
+  </script>
+</body>
+</html>
